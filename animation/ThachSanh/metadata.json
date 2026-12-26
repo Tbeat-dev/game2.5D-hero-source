@@ -1,0 +1,291 @@
+{
+  "group_id": "f282a3a0-9636-4ddb-9818-7f51ee966b7e",
+  "states": [
+    {
+      "character": {
+        "id": "1923ea04-f252-4e6f-9ea9-6ff6799313fa",
+        "name": "Idle",
+        "prompt": "Thach Sanh, legendary Vietnamese folk hero, 2D pixel art RPG game character, full body sprite. Young handsome Vietnamese male warrior, muscular athletic body, short black hair tied in traditional warrior hairstyle. Wearing authentic Vietnamese ancient battle robe, dark red and golden embroidered chi\u1ebfn b\u00e0o, bronze lamellar armor, golden shoulder guards, red flowing cape, traditional Vietnamese warrior belt, armored boots. Holding a large traditional wooden bow in one hand and an arrow in the other, heroic archer stance, ready to shoot, focused expression. Vietnamese ancient historical fantasy aesthetic, traditional Vietnamese warrior design, 32-bit pixel art, highly detailed pixel shading, crisp pixel edges, clean silhouette, red gold and bronze color palette, upright straight body, front-facing 3/4 view, full body visible, transparent background, game-ready sprite. No Chinese wuxia costume, no Japanese samurai armor, no gun, no 3D, no blur, no text, no watermark.",
+        "size": {
+          "width": 48,
+          "height": 48
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "low top-down",
+        "created_at": "2026-12-25T02:01:44.377672+00:00"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "south": "Idle/rotations/south.png",
+          "south-east": "Idle/rotations/south-east.png",
+          "east": "Idle/rotations/east.png",
+          "north-east": "Idle/rotations/north-east.png",
+          "north": "Idle/rotations/north.png",
+          "north-west": "Idle/rotations/north-west.png",
+          "west": "Idle/rotations/west.png",
+          "south-west": "Idle/rotations/south-west.png"
+        },
+        "animations": {
+          "Thanh_Giong_legendary_Vietnamese_national_hero_2D": {
+            "west": [
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/west/frame_000.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/west/frame_001.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/west/frame_002.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/west/frame_003.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/west/frame_004.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/west/frame_005.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/west/frame_006.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/west/frame_007.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/west/frame_008.png"
+            ],
+            "north-west": [
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north-west/frame_000.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north-west/frame_001.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north-west/frame_002.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north-west/frame_003.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north-west/frame_004.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north-west/frame_005.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north-west/frame_006.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north-west/frame_007.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north-west/frame_008.png"
+            ],
+            "south-west": [
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south-west/frame_000.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south-west/frame_001.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south-west/frame_002.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south-west/frame_003.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south-west/frame_004.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south-west/frame_005.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south-west/frame_006.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south-west/frame_007.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south-west/frame_008.png"
+            ],
+            "east": [
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/east/frame_000.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/east/frame_001.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/east/frame_002.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/east/frame_003.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/east/frame_004.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/east/frame_005.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/east/frame_006.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/east/frame_007.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/east/frame_008.png"
+            ],
+            "south": [
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south/frame_000.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south/frame_001.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south/frame_002.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south/frame_003.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south/frame_004.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south/frame_005.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south/frame_006.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south/frame_007.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south/frame_008.png"
+            ],
+            "north-east": [
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north-east/frame_000.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north-east/frame_001.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north-east/frame_002.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north-east/frame_003.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north-east/frame_004.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north-east/frame_005.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north-east/frame_006.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north-east/frame_007.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north-east/frame_008.png"
+            ],
+            "south-east": [
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south-east/frame_000.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south-east/frame_001.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south-east/frame_002.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south-east/frame_003.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south-east/frame_004.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south-east/frame_005.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south-east/frame_006.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south-east/frame_007.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/south-east/frame_008.png"
+            ],
+            "north": [
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north/frame_000.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north/frame_001.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north/frame_002.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north/frame_003.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north/frame_004.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north/frame_005.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north/frame_006.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north/frame_007.png",
+              "Idle/animations/Thanh_Giong_legendary_Vietnamese_national_hero_2D/north/frame_008.png"
+            ]
+          },
+          "Idle": {
+            "north-east": [
+              "Idle/animations/Idle/north-east/frame_000.png",
+              "Idle/animations/Idle/north-east/frame_001.png",
+              "Idle/animations/Idle/north-east/frame_002.png",
+              "Idle/animations/Idle/north-east/frame_003.png",
+              "Idle/animations/Idle/north-east/frame_004.png",
+              "Idle/animations/Idle/north-east/frame_005.png",
+              "Idle/animations/Idle/north-east/frame_006.png",
+              "Idle/animations/Idle/north-east/frame_007.png"
+            ],
+            "south": [
+              "Idle/animations/Idle/south/frame_000.png",
+              "Idle/animations/Idle/south/frame_001.png",
+              "Idle/animations/Idle/south/frame_002.png",
+              "Idle/animations/Idle/south/frame_003.png",
+              "Idle/animations/Idle/south/frame_004.png",
+              "Idle/animations/Idle/south/frame_005.png",
+              "Idle/animations/Idle/south/frame_006.png",
+              "Idle/animations/Idle/south/frame_007.png"
+            ],
+            "west": [
+              "Idle/animations/Idle/west/frame_000.png",
+              "Idle/animations/Idle/west/frame_001.png",
+              "Idle/animations/Idle/west/frame_002.png",
+              "Idle/animations/Idle/west/frame_003.png",
+              "Idle/animations/Idle/west/frame_004.png",
+              "Idle/animations/Idle/west/frame_005.png",
+              "Idle/animations/Idle/west/frame_006.png",
+              "Idle/animations/Idle/west/frame_007.png"
+            ],
+            "north": [
+              "Idle/animations/Idle/north/frame_000.png",
+              "Idle/animations/Idle/north/frame_001.png",
+              "Idle/animations/Idle/north/frame_002.png",
+              "Idle/animations/Idle/north/frame_003.png",
+              "Idle/animations/Idle/north/frame_004.png",
+              "Idle/animations/Idle/north/frame_005.png",
+              "Idle/animations/Idle/north/frame_006.png",
+              "Idle/animations/Idle/north/frame_007.png"
+            ],
+            "east": [
+              "Idle/animations/Idle/east/frame_000.png",
+              "Idle/animations/Idle/east/frame_001.png",
+              "Idle/animations/Idle/east/frame_002.png",
+              "Idle/animations/Idle/east/frame_003.png",
+              "Idle/animations/Idle/east/frame_004.png",
+              "Idle/animations/Idle/east/frame_005.png",
+              "Idle/animations/Idle/east/frame_006.png",
+              "Idle/animations/Idle/east/frame_007.png"
+            ],
+            "north-west": [
+              "Idle/animations/Idle/north-west/frame_000.png",
+              "Idle/animations/Idle/north-west/frame_001.png",
+              "Idle/animations/Idle/north-west/frame_002.png",
+              "Idle/animations/Idle/north-west/frame_003.png",
+              "Idle/animations/Idle/north-west/frame_004.png",
+              "Idle/animations/Idle/north-west/frame_005.png",
+              "Idle/animations/Idle/north-west/frame_006.png",
+              "Idle/animations/Idle/north-west/frame_007.png"
+            ],
+            "south-east": [
+              "Idle/animations/Idle/south-east/frame_000.png",
+              "Idle/animations/Idle/south-east/frame_001.png",
+              "Idle/animations/Idle/south-east/frame_002.png",
+              "Idle/animations/Idle/south-east/frame_003.png",
+              "Idle/animations/Idle/south-east/frame_004.png",
+              "Idle/animations/Idle/south-east/frame_005.png",
+              "Idle/animations/Idle/south-east/frame_006.png",
+              "Idle/animations/Idle/south-east/frame_007.png"
+            ],
+            "south-west": [
+              "Idle/animations/Idle/south-west/frame_000.png",
+              "Idle/animations/Idle/south-west/frame_001.png",
+              "Idle/animations/Idle/south-west/frame_002.png",
+              "Idle/animations/Idle/south-west/frame_003.png",
+              "Idle/animations/Idle/south-west/frame_004.png",
+              "Idle/animations/Idle/south-west/frame_005.png",
+              "Idle/animations/Idle/south-west/frame_006.png",
+              "Idle/animations/Idle/south-west/frame_007.png"
+            ]
+          },
+          "Walking": {
+            "south": [
+              "Idle/animations/Walking/south/frame_000.png",
+              "Idle/animations/Walking/south/frame_001.png",
+              "Idle/animations/Walking/south/frame_002.png",
+              "Idle/animations/Walking/south/frame_003.png",
+              "Idle/animations/Walking/south/frame_004.png",
+              "Idle/animations/Walking/south/frame_005.png",
+              "Idle/animations/Walking/south/frame_006.png",
+              "Idle/animations/Walking/south/frame_007.png"
+            ],
+            "south-east": [
+              "Idle/animations/Walking/south-east/frame_000.png",
+              "Idle/animations/Walking/south-east/frame_001.png",
+              "Idle/animations/Walking/south-east/frame_002.png",
+              "Idle/animations/Walking/south-east/frame_003.png",
+              "Idle/animations/Walking/south-east/frame_004.png",
+              "Idle/animations/Walking/south-east/frame_005.png",
+              "Idle/animations/Walking/south-east/frame_006.png",
+              "Idle/animations/Walking/south-east/frame_007.png"
+            ],
+            "north-west": [
+              "Idle/animations/Walking/north-west/frame_000.png",
+              "Idle/animations/Walking/north-west/frame_001.png",
+              "Idle/animations/Walking/north-west/frame_002.png",
+              "Idle/animations/Walking/north-west/frame_003.png",
+              "Idle/animations/Walking/north-west/frame_004.png",
+              "Idle/animations/Walking/north-west/frame_005.png",
+              "Idle/animations/Walking/north-west/frame_006.png",
+              "Idle/animations/Walking/north-west/frame_007.png"
+            ],
+            "west": [
+              "Idle/animations/Walking/west/frame_000.png",
+              "Idle/animations/Walking/west/frame_001.png",
+              "Idle/animations/Walking/west/frame_002.png",
+              "Idle/animations/Walking/west/frame_003.png",
+              "Idle/animations/Walking/west/frame_004.png",
+              "Idle/animations/Walking/west/frame_005.png",
+              "Idle/animations/Walking/west/frame_006.png",
+              "Idle/animations/Walking/west/frame_007.png"
+            ],
+            "north": [
+              "Idle/animations/Walking/north/frame_000.png",
+              "Idle/animations/Walking/north/frame_001.png",
+              "Idle/animations/Walking/north/frame_002.png",
+              "Idle/animations/Walking/north/frame_003.png",
+              "Idle/animations/Walking/north/frame_004.png",
+              "Idle/animations/Walking/north/frame_005.png",
+              "Idle/animations/Walking/north/frame_006.png",
+              "Idle/animations/Walking/north/frame_007.png"
+            ],
+            "north-east": [
+              "Idle/animations/Walking/north-east/frame_000.png",
+              "Idle/animations/Walking/north-east/frame_001.png",
+              "Idle/animations/Walking/north-east/frame_002.png",
+              "Idle/animations/Walking/north-east/frame_003.png",
+              "Idle/animations/Walking/north-east/frame_004.png",
+              "Idle/animations/Walking/north-east/frame_005.png",
+              "Idle/animations/Walking/north-east/frame_006.png",
+              "Idle/animations/Walking/north-east/frame_007.png"
+            ],
+            "east": [
+              "Idle/animations/Walking/east/frame_000.png",
+              "Idle/animations/Walking/east/frame_001.png",
+              "Idle/animations/Walking/east/frame_002.png",
+              "Idle/animations/Walking/east/frame_003.png",
+              "Idle/animations/Walking/east/frame_004.png",
+              "Idle/animations/Walking/east/frame_005.png",
+              "Idle/animations/Walking/east/frame_006.png",
+              "Idle/animations/Walking/east/frame_007.png"
+            ],
+            "south-west": [
+              "Idle/animations/Walking/south-west/frame_000.png",
+              "Idle/animations/Walking/south-west/frame_001.png",
+              "Idle/animations/Walking/south-west/frame_002.png",
+              "Idle/animations/Walking/south-west/frame_003.png",
+              "Idle/animations/Walking/south-west/frame_004.png",
+              "Idle/animations/Walking/south-west/frame_005.png",
+              "Idle/animations/Walking/south-west/frame_006.png",
+              "Idle/animations/Walking/south-west/frame_007.png"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "export_version": "3.1",
+  "export_date": "2026-12-25T06:09:52.387107"
+}

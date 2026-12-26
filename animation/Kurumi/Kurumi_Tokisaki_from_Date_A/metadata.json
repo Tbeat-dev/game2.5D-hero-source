@@ -1,0 +1,291 @@
+{
+  "group_id": "c5ca5288-3c09-439a-aba3-5faafd83201d",
+  "states": [
+    {
+      "character": {
+        "id": "cfbb0f85-bd9a-47d9-8301-748f893dc06c",
+        "name": "Idle",
+        "prompt": "Kurumi Tokisaki from Date A Live, 2D pixel art game character, full body sprite, standing upright facing forward, perfectly straight vertical posture, symmetrical stance, long black twin-tail hair with red ribbons, left eye crimson red, right eye golden clock eye, elegant black and crimson gothic Victorian dress with red frills, black thigh-high stockings, black shoes, holding a flintlock pistol, detailed pixel art, crisp pixels, retro RPG sprite style, 32-bit pixel art, clean pixel outlines, limited color palette, transparent background, centered character, consistent proportions, no perspective, no blur, no anti-aliasing, no 3D, no text, no watermark.",
+        "size": {
+          "width": 48,
+          "height": 48
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "low top-down",
+        "created_at": "2026-12-25T00:52:53.375560+00:00"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "south": "Idle/rotations/south.png",
+          "south-east": "Idle/rotations/south-east.png",
+          "east": "Idle/rotations/east.png",
+          "north-east": "Idle/rotations/north-east.png",
+          "north": "Idle/rotations/north.png",
+          "north-west": "Idle/rotations/north-west.png",
+          "west": "Idle/rotations/west.png",
+          "south-west": "Idle/rotations/south-west.png"
+        },
+        "animations": {
+          "Idle": {
+            "east": [
+              "Idle/animations/Idle/east/frame_000.png",
+              "Idle/animations/Idle/east/frame_001.png",
+              "Idle/animations/Idle/east/frame_002.png",
+              "Idle/animations/Idle/east/frame_003.png",
+              "Idle/animations/Idle/east/frame_004.png",
+              "Idle/animations/Idle/east/frame_005.png",
+              "Idle/animations/Idle/east/frame_006.png",
+              "Idle/animations/Idle/east/frame_007.png"
+            ],
+            "north": [
+              "Idle/animations/Idle/north/frame_000.png",
+              "Idle/animations/Idle/north/frame_001.png",
+              "Idle/animations/Idle/north/frame_002.png",
+              "Idle/animations/Idle/north/frame_003.png",
+              "Idle/animations/Idle/north/frame_004.png",
+              "Idle/animations/Idle/north/frame_005.png",
+              "Idle/animations/Idle/north/frame_006.png",
+              "Idle/animations/Idle/north/frame_007.png"
+            ],
+            "south-west": [
+              "Idle/animations/Idle/south-west/frame_000.png",
+              "Idle/animations/Idle/south-west/frame_001.png",
+              "Idle/animations/Idle/south-west/frame_002.png",
+              "Idle/animations/Idle/south-west/frame_003.png",
+              "Idle/animations/Idle/south-west/frame_004.png",
+              "Idle/animations/Idle/south-west/frame_005.png",
+              "Idle/animations/Idle/south-west/frame_006.png",
+              "Idle/animations/Idle/south-west/frame_007.png"
+            ],
+            "west": [
+              "Idle/animations/Idle/west/frame_000.png",
+              "Idle/animations/Idle/west/frame_001.png",
+              "Idle/animations/Idle/west/frame_002.png",
+              "Idle/animations/Idle/west/frame_003.png",
+              "Idle/animations/Idle/west/frame_004.png",
+              "Idle/animations/Idle/west/frame_005.png",
+              "Idle/animations/Idle/west/frame_006.png",
+              "Idle/animations/Idle/west/frame_007.png"
+            ],
+            "south": [
+              "Idle/animations/Idle/south/frame_000.png",
+              "Idle/animations/Idle/south/frame_001.png",
+              "Idle/animations/Idle/south/frame_002.png",
+              "Idle/animations/Idle/south/frame_003.png",
+              "Idle/animations/Idle/south/frame_004.png",
+              "Idle/animations/Idle/south/frame_005.png",
+              "Idle/animations/Idle/south/frame_006.png",
+              "Idle/animations/Idle/south/frame_007.png"
+            ],
+            "south-east": [
+              "Idle/animations/Idle/south-east/frame_000.png",
+              "Idle/animations/Idle/south-east/frame_001.png",
+              "Idle/animations/Idle/south-east/frame_002.png",
+              "Idle/animations/Idle/south-east/frame_003.png",
+              "Idle/animations/Idle/south-east/frame_004.png",
+              "Idle/animations/Idle/south-east/frame_005.png",
+              "Idle/animations/Idle/south-east/frame_006.png",
+              "Idle/animations/Idle/south-east/frame_007.png"
+            ],
+            "north-west": [
+              "Idle/animations/Idle/north-west/frame_000.png",
+              "Idle/animations/Idle/north-west/frame_001.png",
+              "Idle/animations/Idle/north-west/frame_002.png",
+              "Idle/animations/Idle/north-west/frame_003.png",
+              "Idle/animations/Idle/north-west/frame_004.png",
+              "Idle/animations/Idle/north-west/frame_005.png",
+              "Idle/animations/Idle/north-west/frame_006.png",
+              "Idle/animations/Idle/north-west/frame_007.png"
+            ],
+            "north-east": [
+              "Idle/animations/Idle/north-east/frame_000.png",
+              "Idle/animations/Idle/north-east/frame_001.png",
+              "Idle/animations/Idle/north-east/frame_002.png",
+              "Idle/animations/Idle/north-east/frame_003.png",
+              "Idle/animations/Idle/north-east/frame_004.png",
+              "Idle/animations/Idle/north-east/frame_005.png",
+              "Idle/animations/Idle/north-east/frame_006.png",
+              "Idle/animations/Idle/north-east/frame_007.png"
+            ]
+          },
+          "Running": {
+            "west": [
+              "Idle/animations/Running/west/frame_000.png",
+              "Idle/animations/Running/west/frame_001.png",
+              "Idle/animations/Running/west/frame_002.png",
+              "Idle/animations/Running/west/frame_003.png",
+              "Idle/animations/Running/west/frame_004.png",
+              "Idle/animations/Running/west/frame_005.png",
+              "Idle/animations/Running/west/frame_006.png",
+              "Idle/animations/Running/west/frame_007.png"
+            ],
+            "south": [
+              "Idle/animations/Running/south/frame_000.png",
+              "Idle/animations/Running/south/frame_001.png",
+              "Idle/animations/Running/south/frame_002.png",
+              "Idle/animations/Running/south/frame_003.png",
+              "Idle/animations/Running/south/frame_004.png",
+              "Idle/animations/Running/south/frame_005.png",
+              "Idle/animations/Running/south/frame_006.png",
+              "Idle/animations/Running/south/frame_007.png"
+            ],
+            "north-west": [
+              "Idle/animations/Running/north-west/frame_000.png",
+              "Idle/animations/Running/north-west/frame_001.png",
+              "Idle/animations/Running/north-west/frame_002.png",
+              "Idle/animations/Running/north-west/frame_003.png",
+              "Idle/animations/Running/north-west/frame_004.png",
+              "Idle/animations/Running/north-west/frame_005.png",
+              "Idle/animations/Running/north-west/frame_006.png",
+              "Idle/animations/Running/north-west/frame_007.png"
+            ],
+            "east": [
+              "Idle/animations/Running/east/frame_000.png",
+              "Idle/animations/Running/east/frame_001.png",
+              "Idle/animations/Running/east/frame_002.png",
+              "Idle/animations/Running/east/frame_003.png",
+              "Idle/animations/Running/east/frame_004.png",
+              "Idle/animations/Running/east/frame_005.png",
+              "Idle/animations/Running/east/frame_006.png",
+              "Idle/animations/Running/east/frame_007.png"
+            ],
+            "south-east": [
+              "Idle/animations/Running/south-east/frame_000.png",
+              "Idle/animations/Running/south-east/frame_001.png",
+              "Idle/animations/Running/south-east/frame_002.png",
+              "Idle/animations/Running/south-east/frame_003.png",
+              "Idle/animations/Running/south-east/frame_004.png",
+              "Idle/animations/Running/south-east/frame_005.png",
+              "Idle/animations/Running/south-east/frame_006.png",
+              "Idle/animations/Running/south-east/frame_007.png"
+            ],
+            "south-west": [
+              "Idle/animations/Running/south-west/frame_000.png",
+              "Idle/animations/Running/south-west/frame_001.png",
+              "Idle/animations/Running/south-west/frame_002.png",
+              "Idle/animations/Running/south-west/frame_003.png",
+              "Idle/animations/Running/south-west/frame_004.png",
+              "Idle/animations/Running/south-west/frame_005.png",
+              "Idle/animations/Running/south-west/frame_006.png",
+              "Idle/animations/Running/south-west/frame_007.png"
+            ],
+            "north-east": [
+              "Idle/animations/Running/north-east/frame_000.png",
+              "Idle/animations/Running/north-east/frame_001.png",
+              "Idle/animations/Running/north-east/frame_002.png",
+              "Idle/animations/Running/north-east/frame_003.png",
+              "Idle/animations/Running/north-east/frame_004.png",
+              "Idle/animations/Running/north-east/frame_005.png",
+              "Idle/animations/Running/north-east/frame_006.png",
+              "Idle/animations/Running/north-east/frame_007.png"
+            ],
+            "north": [
+              "Idle/animations/Running/north/frame_000.png",
+              "Idle/animations/Running/north/frame_001.png",
+              "Idle/animations/Running/north/frame_002.png",
+              "Idle/animations/Running/north/frame_003.png",
+              "Idle/animations/Running/north/frame_004.png",
+              "Idle/animations/Running/north/frame_005.png",
+              "Idle/animations/Running/north/frame_006.png",
+              "Idle/animations/Running/north/frame_007.png"
+            ]
+          },
+          "Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim": {
+            "south-west": [
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south-west/frame_000.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south-west/frame_001.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south-west/frame_002.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south-west/frame_003.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south-west/frame_004.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south-west/frame_005.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south-west/frame_006.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south-west/frame_007.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south-west/frame_008.png"
+            ],
+            "east": [
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/east/frame_000.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/east/frame_001.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/east/frame_002.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/east/frame_003.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/east/frame_004.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/east/frame_005.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/east/frame_006.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/east/frame_007.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/east/frame_008.png"
+            ],
+            "north": [
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north/frame_000.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north/frame_001.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north/frame_002.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north/frame_003.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north/frame_004.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north/frame_005.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north/frame_006.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north/frame_007.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north/frame_008.png"
+            ],
+            "north-east": [
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north-east/frame_000.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north-east/frame_001.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north-east/frame_002.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north-east/frame_003.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north-east/frame_004.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north-east/frame_005.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north-east/frame_006.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north-east/frame_007.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north-east/frame_008.png"
+            ],
+            "north-west": [
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north-west/frame_000.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north-west/frame_001.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north-west/frame_002.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north-west/frame_003.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north-west/frame_004.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north-west/frame_005.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north-west/frame_006.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north-west/frame_007.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/north-west/frame_008.png"
+            ],
+            "south-east": [
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south-east/frame_000.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south-east/frame_001.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south-east/frame_002.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south-east/frame_003.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south-east/frame_004.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south-east/frame_005.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south-east/frame_006.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south-east/frame_007.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south-east/frame_008.png"
+            ],
+            "west": [
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/west/frame_000.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/west/frame_001.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/west/frame_002.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/west/frame_003.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/west/frame_004.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/west/frame_005.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/west/frame_006.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/west/frame_007.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/west/frame_008.png"
+            ],
+            "south": [
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south/frame_000.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south/frame_001.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south/frame_002.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south/frame_003.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south/frame_004.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south/frame_005.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south/frame_006.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south/frame_007.png",
+              "Idle/animations/Kurumi_Tokisaki_from_Date_A_Live_2D_pixel_art_anim/south/frame_008.png"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "export_version": "3.1",
+  "export_date": "2026-12-25T06:11:12.672808"
+}

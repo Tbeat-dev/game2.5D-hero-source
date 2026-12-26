@@ -1,0 +1,181 @@
+{
+  "version": 1,
+  "mode": "training",
+  "hero": "sasuke",
+  "botHero": "apocalypse",
+  "seed": 20261222,
+  "dt": 0.016666666666666666,
+  "checkpoints": [
+    {
+      "frame": 60,
+      "phase": "playing",
+      "wave": 1,
+      "kills": 0,
+      "enemiesRemaining": 6,
+      "player": {
+        "x": 900,
+        "y": 720,
+        "hp": 110,
+        "maxHp": 110,
+        "mana": 100,
+        "maxMana": 100,
+        "shield": 0,
+        "level": 1,
+        "xp": 0,
+        "qCd": 0,
+        "eCd": 0,
+        "rCd": 0,
+        "qCharges": 1,
+        "eCharges": 1,
+        "rCharges": 1
+      },
+      "bot": null,
+      "aliveEnemies": 6,
+      "enemyKinds": {
+        "dummy": 6
+      },
+      "enemyTotalHp": 8300,
+      "damageDealtProxy": 0,
+      "projectileCount": 0,
+      "zoneCount": 0,
+      "zoneKinds": {}
+    },
+    {
+      "frame": 300,
+      "phase": "playing",
+      "wave": 1,
+      "kills": 0,
+      "enemiesRemaining": 6,
+      "player": {
+        "x": 1069.98,
+        "y": 679.53,
+        "hp": 110,
+        "maxHp": 110,
+        "mana": 13.18,
+        "maxMana": 100,
+        "shield": 0,
+        "level": 1,
+        "xp": 0,
+        "qCd": 3.2,
+        "eCd": 6,
+        "rCd": 0,
+        "qCharges": 1,
+        "eCharges": 1,
+        "rCharges": 1
+      },
+      "bot": null,
+      "aliveEnemies": 6,
+      "enemyKinds": {
+        "dummy": 6
+      },
+      "enemyTotalHp": 8102,
+      "damageDealtProxy": 198,
+      "projectileCount": 0,
+      "zoneCount": 0,
+      "zoneKinds": {}
+    },
+    {
+      "frame": 600,
+      "phase": "playing",
+      "wave": 1,
+      "kills": 0,
+      "enemiesRemaining": 6,
+      "player": {
+        "x": 1069.98,
+        "y": 679.53,
+        "hp": 110,
+        "maxHp": 110,
+        "mana": 78.18,
+        "maxMana": 100,
+        "shield": 0,
+        "level": 1,
+        "xp": 0,
+        "qCd": 0,
+        "eCd": 1,
+        "rCd": 0,
+        "qCharges": 1,
+        "eCharges": 1,
+        "rCharges": 1
+      },
+      "bot": null,
+      "aliveEnemies": 6,
+      "enemyKinds": {
+        "dummy": 6
+      },
+      "enemyTotalHp": 8009,
+      "damageDealtProxy": 291,
+      "projectileCount": 0,
+      "zoneCount": 0,
+      "zoneKinds": {}
+    },
+    {
+      "frame": 900,
+      "phase": "playing",
+      "wave": 1,
+      "kills": 0,
+      "enemiesRemaining": 6,
+      "player": {
+        "x": 898.1,
+        "y": 720.45,
+        "hp": 110,
+        "maxHp": 110,
+        "mana": 100,
+        "maxMana": 100,
+        "shield": 0,
+        "level": 1,
+        "xp": 0,
+        "qCd": 3.2,
+        "eCd": 6,
+        "rCd": 17,
+        "qCharges": 1,
+        "eCharges": 1,
+        "rCharges": 1
+      },
+      "bot": null,
+      "aliveEnemies": 6,
+      "enemyKinds": {
+        "dummy": 6
+      },
+      "enemyTotalHp": 7924,
+      "damageDealtProxy": 376,
+      "projectileCount": 0,
+      "zoneCount": 0,
+      "zoneKinds": {}
+    },
+    {
+      "frame": 1199,
+      "phase": "playing",
+      "wave": 1,
+      "kills": 0,
+      "enemiesRemaining": 6,
+      "player": {
+        "x": 898.1,
+        "y": 720.45,
+        "hp": 110,
+        "maxHp": 110,
+        "mana": 100,
+        "maxMana": 100,
+        "shield": 0,
+        "level": 1,
+        "xp": 0,
+        "qCd": 0,
+        "eCd": 1.1,
+        "rCd": 12.1,
+        "qCharges": 1,
+        "eCharges": 1,
+        "rCharges": 1
+      },
+      "bot": null,
+      "aliveEnemies": 6,
+      "enemyKinds": {
+        "dummy": 6
+      },
+      "enemyTotalHp": 7888,
+      "damageDealtProxy": 412,
+      "projectileCount": 0,
+      "zoneCount": 0,
+      "zoneKinds": {}
+    }
+  ],
+  "hash": "163816039b6b807768ffe9681e81cfcc7e12b99d38bfb1f47833ba200ca56a62"
+}

@@ -1,0 +1,2106 @@
+import * as THREE from 'three';
+import { globalPerfMetrics } from '../game/perfMetrics';
+import {
+  getAllTankSpriteUrls,
+  getTankSpriteFrameUrl,
+  isTankSpriteHero,
+  TANK_SPRITE_CONFIG,
+  type TankSpriteHeroId,
+} from '../game/tankSpriteCatalog';
+import { getTankCatalog, TANK_CATALOG } from '../catalog/tanks/catalog';
+import {
+  SHADOWBLADE_BODY_FRAMES,
+  SHADOWBLADE_CANNON_FRAMES,
+  SHADOWBLADE_SHADOW_URL,
+} from '../catalog/tanks/extraTankCatalog';
+import { ZORO_ANIMATIONS, ZORO_SKINS } from '../catalog/zoroCatalog';
+import type { EnemyKind, HeroId, ZoroSkinId } from '../game/types';
+import { HERO_SPRITE_SCALE_CONFIG } from './heroSpriteScale';
+import { collectHeroSkillVfxUrls, HERO_SPECIAL_VFX_URLS } from '../game/heroVfxManifest';
+import { getAllSakugaAtlasUrls } from './sakugaVfx';
+import {
+  getAllExtraAtlasFxUrls,
+  getSharedExtraAtlasFxUrls,
+} from './atlasFx';
+import { estimateSingleTextureVramBytes } from '../game/perfMetrics';
+
+export const DIRS_8 = [
+  'east',
+  'south-east',
+  'south',
+  'south-west',
+  'west',
+  'north-west',
+  'north',
+  'north-east',
+] as const;
+
+export type Dir8 = (typeof DIRS_8)[number];
+export type SpriteAnimKey = 'idle' | 'running' | 'attack';
+
+export const ZORO_FRAME_WIDTH = 68;
+export const ZORO_FRAME_HEIGHT = 68;
+export const ZORO_BOTTOM_MARGIN = 11;
+export const ZORO_ANCHOR_Y = ZORO_BOTTOM_MARGIN / ZORO_FRAME_HEIGHT;
+
+const ZORO_CLIP_COUNTS: Record<SpriteAnimKey, number> = {
+  idle: 8,
+  running: 8,
+  attack: 9,
+};
+
+/** a = Math.atan2(dz, dx) */
+export const angleToDir8 = (a: number): Dir8 =>
+  DIRS_8[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
+
+const MAX_FLOAT_TEXT_CACHE = 48;
+const FLOAT_TEXT_CANVAS_W = 360;
+const FLOAT_TEXT_CANVAS_H = 44;
+
+export interface FloatingTextTextureEntry {
+  texture: THREE.CanvasTexture;
+  aspect: number;
+}
+
+/**
+ * Cập nhật 4 đỉnh UV của PlaneGeometry(1, 1) để cắt đúng 1 frame trong atlas/spritesheet.
+ * Không tạo mới attribute hay array mỗi frame.
+ */
+export function setPlaneSubRectUV(
+  geometry: THREE.BufferGeometry,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  imgW: number,
+  imgH: number,
+  flipV = false
+): void {
+  const uv = geometry.getAttribute('uv');
+  if (!(uv instanceof THREE.BufferAttribute) || uv.count < 4 || imgW <= 0 || imgH <= 0) return;
+
+  const padX = sw > 2 ? 0.25 : 0;
+  const padY = sh > 2 ? 0.25 : 0;
+  const u0 = (sx + padX) / imgW;
+  const u1 = (sx + sw - padX) / imgW;
+  const vTopRaw = 1 - (sy + padY) / imgH;
+  const vBotRaw = 1 - (sy + sh - padY) / imgH;
+  const vTop = flipV ? vBotRaw : vTopRaw;
+  const vBot = flipV ? vTopRaw : vBotRaw;
+
+  // Skip GPU bufferSubData upload when this quad is still showing the exact same atlas frame.
+  const eps = 1e-6;
+  if (
+    Math.abs(uv.getX(0) - u0) < eps &&
+    Math.abs(uv.getY(0) - vTop) < eps &&
+    Math.abs(uv.getX(1) - u1) < eps &&
+    Math.abs(uv.getY(2) - vBot) < eps
+  ) {
+    return;
+  }
+
+  // PlaneGeometry vertex order: 0 = top-left, 1 = top-right, 2 = bottom-left, 3 = bottom-right
+  uv.setXY(0, u0, vTop);
+  uv.setXY(1, u1, vTop);
+  uv.setXY(2, u0, vBot);
+  uv.setXY(3, u1, vBot);
+  uv.needsUpdate = true;
+}
+
+const MOBILE_MAX_VFX_ATLAS_DIM = 1024;
+const DESKTOP_MAX_VFX_ATLAS_DIM = 2048;
+
+function detectMobileDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return (
+    /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '') ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
+}
+
+export function isTextureImageReady(tex: THREE.Texture | null | undefined): boolean {
+  if (!tex || !tex.image) return false;
+  const img = tex.image as { complete?: boolean; naturalWidth?: number; width?: number };
+  if ('complete' in img && img.complete === false) return false;
+  return (img.naturalWidth ?? img.width ?? 0) > 0;
+}
+
+export function getTextureLogicalSize(tex: THREE.Texture | null | undefined): {
+  width: number;
+  height: number;
+} {
+  if (!tex) return { width: 0, height: 0 };
+  const ud = tex.userData as { origWidth?: number; origHeight?: number } | undefined;
+  if (ud && typeof ud.origWidth === 'number' && typeof ud.origHeight === 'number' && ud.origWidth > 0 && ud.origHeight > 0) {
+    return { width: ud.origWidth, height: ud.origHeight };
+  }
+  const img = tex.image as { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number } | undefined;
+  if (!img) return { width: 0, height: 0 };
+  return {
+    width: img.naturalWidth || img.width || 0,
+    height: img.naturalHeight || img.height || 0,
+  };
+}
+
+export class SpriteAssetBank {
+  private loader = new THREE.TextureLoader();
+  private cache = new Map<string, THREE.Texture>();
+  private vfxCache = new Map<string, THREE.Texture>();
+  private floatingTextCache = new Map<string, FloatingTextTextureEntry>();
+  private floatingTextFreePool: FloatingTextTextureEntry[] = [];
+  private fallbackTex: THREE.CanvasTexture;
+  private contactShadowTex: THREE.CanvasTexture;
+  private glowDiscTex: THREE.CanvasTexture;
+  private slashArcTex: THREE.CanvasTexture;
+  private proceduralTextures = new Map<string, THREE.Texture>();
+  private preloadAllPromise: Promise<void> | null = null;
+  private heroPreloadPromises = new Map<string, Promise<void>>();
+  private measureCtx: CanvasRenderingContext2D | null = null;
+  private disposed = false;
+
+  constructor() {
+    this.fallbackTex = this.createFallbackTexture();
+    this.contactShadowTex = this.createContactShadowTexture();
+    this.glowDiscTex = this.createGlowDiscTexture();
+    this.slashArcTex = this.createSlashArcTexture();
+  }
+
+  public getFallbackTexture(): THREE.Texture {
+    return this.fallbackTex;
+  }
+
+  public getContactShadowTexture(): THREE.Texture {
+    return this.contactShadowTex;
+  }
+
+  public getGlowDiscTexture(): THREE.Texture {
+    return this.glowDiscTex;
+  }
+
+  public getSlashArcTexture(): THREE.Texture {
+    return this.slashArcTex;
+  }
+
+  public getAllLoadedTextures(): THREE.Texture[] {
+    const out: THREE.Texture[] = [
+      this.fallbackTex,
+      this.contactShadowTex,
+      this.glowDiscTex,
+      this.slashArcTex,
+    ];
+    for (const tex of this.vfxCache.values()) {
+      if (isTextureImageReady(tex)) {
+        out.push(tex);
+      }
+    }
+    for (const tex of this.cache.values()) {
+      if (isTextureImageReady(tex)) {
+        out.push(tex);
+      }
+    }
+    for (const tex of this.proceduralTextures.values()) {
+      if (isTextureImageReady(tex)) {
+        out.push(tex);
+      }
+    }
+    for (const entry of this.floatingTextCache.values()) {
+      out.push(entry.texture);
+    }
+    for (let i = 0; i < this.floatingTextFreePool.length; i++) {
+      out.push(this.floatingTextFreePool[i].texture);
+    }
+    return out;
+  }
+
+  public getReadyTexturesWithKeys(): Array<{ key: string; texture: THREE.Texture }> {
+    const out: Array<{ key: string; texture: THREE.Texture }> = [
+      { key: 'shared:fallback', texture: this.fallbackTex },
+      { key: 'shared:contactShadow', texture: this.contactShadowTex },
+      { key: 'shared:glowDisc', texture: this.glowDiscTex },
+      { key: 'shared:slashArc', texture: this.slashArcTex },
+    ];
+    for (const [key, tex] of this.vfxCache.entries()) {
+      if (isTextureImageReady(tex)) {
+        out.push({ key, texture: tex });
+      }
+    }
+    for (const [key, tex] of this.cache.entries()) {
+      if (isTextureImageReady(tex)) {
+        out.push({ key, texture: tex });
+      }
+    }
+    for (const [key, tex] of this.proceduralTextures.entries()) {
+      if (isTextureImageReady(tex)) {
+        out.push({ key, texture: tex });
+      }
+    }
+    for (const [key, entry] of this.floatingTextCache.entries()) {
+      out.push({ key: `float:${key}`, texture: entry.texture });
+    }
+    for (let i = 0; i < this.floatingTextFreePool.length; i++) {
+      out.push({ key: `float:free:${i}`, texture: this.floatingTextFreePool[i].texture });
+    }
+    return out;
+  }
+
+  /**
+   * Estimates uncompressed RGBA GPU bytes for a hero's VFX atlas & sprite textures.
+   * Uses loaded texture dimensions when already available, or a conservative manifest-based fallback.
+   */
+  public estimateHeroAtlasBytes(heroId: HeroId, zoroSkin?: ZoroSkinId): number {
+    const urls = collectHeroSkillVfxUrls(heroId, zoroSkin);
+    const specialUrls = HERO_SPECIAL_VFX_URLS[heroId] ?? [];
+    const seen = new Set<string>();
+    let total = 0;
+    let unknownCount = 0;
+
+    const addUrl = (url: string) => {
+      if (!url || seen.has(url)) return;
+      seen.add(url);
+      const tex = this.vfxCache.get(url) ?? this.cache.get(url);
+      if (tex && isTextureImageReady(tex)) {
+        const img = tex.image as { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number };
+        const w = img.naturalWidth ?? img.width ?? 0;
+        const h = img.naturalHeight ?? img.height ?? 0;
+        if (w > 0 && h > 0) {
+          total += estimateSingleTextureVramBytes({
+            width: w,
+            height: h,
+            hasMipmaps: tex.generateMipmaps,
+          });
+          return;
+        }
+      }
+      unknownCount += 1;
+    };
+
+    for (let i = 0; i < urls.length; i++) addUrl(urls[i]);
+    for (let i = 0; i < specialUrls.length; i++) addUrl(specialUrls[i]);
+
+    // Empirical fallback per unloaded atlas sheet (~8 MB RGBA8 incl. typical Sakuga/atlas sizes)
+    const FALLBACK_ATLAS_BYTES = 8 * 1024 * 1024;
+    if (unknownCount > 0) {
+      total += unknownCount * FALLBACK_ATLAS_BYTES;
+    }
+    return total;
+  }
+
+  public async preloadEssentialSprites(): Promise<void> {
+    if (this.disposed) return;
+    const essentialUrls: string[] = [];
+    for (const dir of DIRS_8) {
+      essentialUrls.push(`/heroes/zoro/sprites/idle/${dir}/frame_000.png`);
+      for (const heroId of Object.keys(TANK_SPRITE_CONFIG) as TankSpriteHeroId[]) {
+        essentialUrls.push(getTankSpriteFrameUrl(heroId, 'idle', dir, 0));
+      }
+    }
+    const essentialVfxUrls: string[] = [
+      ZORO_SKINS['593'].bullet1Url,
+      TANK_CATALOG['10000029'].basicBullet.url,
+      TANK_CATALOG['10000072'].basicBullet.url,
+      TANK_CATALOG['10000003'].basicBullet.url,
+      TANK_CATALOG['10000039'].basicBullet.url,
+      TANK_CATALOG['10000044'].basicBullet.url,
+      ...(TANK_CATALOG['10000044'].skillBullets.q ? [TANK_CATALOG['10000044'].skillBullets.q.url] : []),
+      TANK_CATALOG['10000080'].basicBullet.url,
+      TANK_CATALOG['10000046'].basicBullet.url,
+      TANK_CATALOG['10000093'].basicBullet.url,
+      ...(TANK_CATALOG['10000093'].skillBullets.e ? [TANK_CATALOG['10000093'].skillBullets.e.url] : []),
+      TANK_CATALOG['10000095'].basicBullet.url,
+      ...(TANK_CATALOG['10000095'].skillBullets.r ? [TANK_CATALOG['10000095'].skillBullets.r.url] : []),
+      TANK_CATALOG['10000063'].basicBullet.url,
+      ...(TANK_CATALOG['10000063'].skillBullets.q ? [TANK_CATALOG['10000063'].skillBullets.q.url] : []),
+      ...(TANK_CATALOG['10000063'].skillBullets.r ? [TANK_CATALOG['10000063'].skillBullets.r.url] : []),
+      TANK_CATALOG['10000108'].basicBullet.url,
+      ...(TANK_CATALOG['10000108'].skillBullets.q ? [TANK_CATALOG['10000108'].skillBullets.q.url] : []),
+      '/heroes/doraemon/vfx/lanpangzi03_body.png',
+      '/heroes/doraemon/vfx/lanpangzi03_cannon.png',
+      ...getAllSakugaAtlasUrls(),
+      ...getAllExtraAtlasFxUrls(),
+    ];
+
+    const tasks: Array<() => Promise<void>> = [
+      ...essentialUrls.map((url) => () => this.preloadSinglePixel(url)),
+      ...essentialVfxUrls.map((url) => () => this.preloadSingleVfx(url)),
+    ];
+
+    const CONCURRENCY = 6;
+    let cursor = 0;
+    const worker = async () => {
+      while (!this.disposed && cursor < tasks.length) {
+        const idx = cursor++;
+        await tasks[idx]();
+      }
+    };
+    const workers = Math.min(CONCURRENCY, tasks.length);
+    await Promise.all(Array.from({ length: workers }, () => worker()));
+  }
+
+  /**
+   * Smart Tier-B preload: loads idle frames, bullets, and skill VFX ONLY for the
+   * active match hero(es) instead of all 10 heroes.
+   */
+  public async preloadSelectedHeroEssentialSprites(
+    heroIds: readonly HeroId[],
+    onProgress?: (loaded: number, total: number) => void
+  ): Promise<void> {
+    if (this.disposed) return;
+    const uniqueHeroes = Array.from(new Set(heroIds));
+    const pixelUrls: string[] = [];
+    const vfxUrls: string[] = [
+      ...getAllSakugaAtlasUrls(),
+      ...getAllExtraAtlasFxUrls(),
+    ];
+
+    for (const heroId of uniqueHeroes) {
+      if (heroId === 'zoro') {
+        for (const dir of DIRS_8) {
+          pixelUrls.push(`/heroes/zoro/sprites/idle/${dir}/frame_000.png`);
+        }
+        vfxUrls.push(ZORO_SKINS['593'].bullet1Url);
+        continue;
+      }
+      if (heroId in TANK_SPRITE_CONFIG) {
+        for (const dir of DIRS_8) {
+          pixelUrls.push(getTankSpriteFrameUrl(heroId as TankSpriteHeroId, 'idle', dir, 0));
+        }
+      }
+      if (heroId === 'doraemon') {
+        vfxUrls.push('/heroes/doraemon/vfx/lanpangzi03_body.png');
+        vfxUrls.push('/heroes/doraemon/vfx/lanpangzi03_cannon.png');
+      }
+      const entry = getTankCatalog(heroId);
+      if (entry) {
+        if (entry.basicBullet?.url) vfxUrls.push(entry.basicBullet.url);
+        for (const sb of Object.values(entry.skillBullets)) {
+          if (sb?.url) vfxUrls.push(sb.url);
+        }
+      }
+    }
+
+    const tasks: Array<() => Promise<void>> = [
+      ...Array.from(new Set(pixelUrls)).map((url) => () => this.preloadSinglePixel(url)),
+      ...Array.from(new Set(vfxUrls)).map((url) => () => this.preloadSingleVfx(url)),
+    ];
+
+    const total = tasks.length;
+    if (total === 0) {
+      onProgress?.(0, 0);
+      return;
+    }
+
+    let loaded = 0;
+    const CONCURRENCY = 5;
+    let cursor = 0;
+    const worker = async () => {
+      while (!this.disposed && cursor < tasks.length) {
+        const idx = cursor++;
+        await tasks[idx]();
+        loaded += 1;
+        onProgress?.(loaded, total);
+      }
+    };
+    const workers = Math.min(CONCURRENCY, tasks.length);
+    await Promise.all(Array.from({ length: workers }, () => worker()));
+
+    // Queue full skill atlases for ONLY the selected hero(es)
+    for (const heroId of uniqueHeroes) {
+      this.preloadHeroSkills(heroId);
+    }
+  }
+
+  private appendHeroAssetTasks(
+    heroId: HeroId,
+    zoroSkin: ZoroSkinId | undefined,
+    seen: Set<string>,
+    vfxTasks: Array<() => Promise<void>>,
+    pixelTasks: Array<() => Promise<void>>
+  ): void {
+    const queueVfx = (url: string) => {
+      if (!url || seen.has(`v:${url}`) || this.vfxCache.has(url)) return;
+      seen.add(`v:${url}`);
+      vfxTasks.push(() => this.preloadSingleVfx(url));
+    };
+
+    const queuePixel = (url: string) => {
+      if (!url || seen.has(`p:${url}`) || this.cache.has(url)) return;
+      seen.add(`p:${url}`);
+      pixelTasks.push(() => this.preloadSinglePixel(url));
+    };
+
+    // 1. GOLDEN RULE: Automatically preload ALL VFX for this hero (Sakuga, extra grids,
+    //    combo/basic attack atlases, bullets, skill animations, per-frame atlases, special textures).
+    for (const url of collectHeroSkillVfxUrls(heroId, zoroSkin)) {
+      queueVfx(url);
+    }
+
+    // 2. Hero-specific directional pixel sprite frames
+    if (heroId === 'zoro') {
+      for (const anim of ['idle', 'running', 'attack'] as const) {
+        const count = ZORO_CLIP_COUNTS[anim];
+        for (const dir of DIRS_8) {
+          for (let i = 0; i < count; i++) {
+            queuePixel(`/heroes/zoro/sprites/${anim}/${dir}/frame_${String(i).padStart(3, '0')}.png`);
+          }
+        }
+      }
+      return;
+    }
+
+    if (isTankSpriteHero(heroId)) {
+      const cfg = TANK_SPRITE_CONFIG[heroId];
+      for (const anim of ['idle', 'running', 'attack'] as const) {
+        const count = cfg.clips[anim].frameCount;
+        for (const dir of DIRS_8) {
+          for (let i = 0; i < count; i++) {
+            queuePixel(getTankSpriteFrameUrl(heroId, anim, dir, i));
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Match-scoped preload: fetches ALL sprites, skill atlases, bullets, and Sakuga VFX
+   * ONLY for the hero(es) active in the current match (plus the shared skill range ring atlas).
+   */
+  public async preloadMatchAssets(
+    heroIds: readonly HeroId[],
+    zoroSkin?: ZoroSkinId,
+    onProgress?: (loaded: number, total: number) => void
+  ): Promise<void> {
+    if (this.disposed) return;
+    const uniqueHeroes = Array.from(new Set(heroIds));
+    const seen = new Set<string>();
+    const vfxTasks: Array<() => Promise<void>> = [];
+    const pixelTasks: Array<() => Promise<void>> = [];
+
+    for (const url of getSharedExtraAtlasFxUrls()) {
+      if (!url || seen.has(`v:${url}`) || this.vfxCache.has(url)) continue;
+      seen.add(`v:${url}`);
+      vfxTasks.push(() => this.preloadSingleVfx(url));
+    }
+
+    for (const heroId of uniqueHeroes) {
+      this.appendHeroAssetTasks(heroId, zoroSkin, seen, vfxTasks, pixelTasks);
+    }
+
+    // Load VFX atlases first, then hero frames, all within a safe concurrency cap
+    const tasks = [...vfxTasks, ...pixelTasks];
+    const total = tasks.length;
+    if (total === 0) {
+      onProgress?.(1, 1);
+      return;
+    }
+
+    const CONCURRENCY = 6;
+    let cursor = 0;
+    let completed = 0;
+    const worker = async () => {
+      while (!this.disposed && cursor < tasks.length) {
+        const idx = cursor++;
+        await tasks[idx]();
+        completed += 1;
+        if (completed === total || completed % 4 === 0) {
+          onProgress?.(completed, total);
+        }
+      }
+    };
+    const workers = Math.min(CONCURRENCY, tasks.length);
+    const run = Promise.all(Array.from({ length: workers }, () => worker())).then(() => undefined);
+    for (const heroId of uniqueHeroes) {
+      const cacheKey = heroId === 'zoro' ? `zoro:${zoroSkin ?? '593'}` : heroId;
+      if (!this.heroPreloadPromises.has(cacheKey)) {
+        this.heroPreloadPromises.set(cacheKey, run);
+      }
+    }
+    await run;
+  }
+
+  /**
+   * On-demand full preload for a single hero (used if the player switches hero mid-match in PvE).
+   */
+  public preloadHero(heroId: HeroId, zoroSkin?: ZoroSkinId): Promise<void> {
+    if (this.disposed) return Promise.resolve();
+    const cacheKey = heroId === 'zoro' ? `zoro:${zoroSkin ?? '593'}` : heroId;
+    const existing = this.heroPreloadPromises.get(cacheKey);
+    if (existing) return existing;
+
+    const seen = new Set<string>();
+    const vfxTasks: Array<() => Promise<void>> = [];
+    const pixelTasks: Array<() => Promise<void>> = [];
+    this.appendHeroAssetTasks(heroId, zoroSkin, seen, vfxTasks, pixelTasks);
+    const tasks = [...vfxTasks, ...pixelTasks];
+    if (tasks.length === 0) {
+      const done = Promise.resolve();
+      this.heroPreloadPromises.set(cacheKey, done);
+      return done;
+    }
+
+    const CONCURRENCY = 6;
+    let cursor = 0;
+    const worker = async () => {
+      while (!this.disposed && cursor < tasks.length) {
+        const idx = cursor++;
+        await tasks[idx]();
+      }
+    };
+    const promise = Promise.all(
+      Array.from({ length: Math.min(CONCURRENCY, tasks.length) }, () => worker())
+    ).then(() => undefined);
+    this.heroPreloadPromises.set(cacheKey, promise);
+    return promise;
+  }
+
+  public preloadHeroSkills(heroId: HeroId): void {
+    void this.preloadHero(heroId);
+  }
+
+  public preloadAll(onProgress?: (loaded: number, total: number) => void): Promise<void> {
+    if (this.disposed) return Promise.resolve();
+    if (this.preloadAllPromise) return this.preloadAllPromise;
+
+    const tasks: Array<() => Promise<void>> = [];
+    const seen = new Set<string>();
+
+    const queueVfx = (url: string) => {
+      if (!url || seen.has(`v:${url}`) || this.vfxCache.has(url)) return;
+      seen.add(`v:${url}`);
+      tasks.push(() => this.preloadSingleVfx(url));
+    };
+
+    const queuePixel = (url: string) => {
+      if (!url || seen.has(`p:${url}`) || this.cache.has(url)) return;
+      seen.add(`p:${url}`);
+      tasks.push(() => this.preloadSinglePixel(url));
+    };
+
+    // 1. ALL VFX bullet sheets & skill atlases FIRST so skill casts never stutter in combat
+    for (const skin of Object.values(ZORO_SKINS)) {
+      queueVfx(skin.bullet1Url);
+      queueVfx(skin.bullet2Url);
+      queueVfx(skin.bullet3Url);
+    }
+    for (const anim of Object.values(ZORO_ANIMATIONS)) {
+      queueVfx(anim.atlasUrl);
+    }
+    for (const entry of Object.values(TANK_CATALOG)) {
+      queueVfx(entry.basicBullet.url);
+      for (const sb of Object.values(entry.skillBullets)) {
+        if (sb) queueVfx(sb.url);
+      }
+      for (const anim of Object.values(entry.animations)) {
+        queueVfx(anim.atlasUrl);
+        for (const frame of anim.frames) {
+          queueVfx(frame.atlasUrl);
+        }
+      }
+    }
+    for (const list of Object.values(HERO_SPECIAL_VFX_URLS)) {
+      if (list) {
+        for (const u of list) queueVfx(u);
+      }
+    }
+    for (const url of getAllSakugaAtlasUrls()) {
+      queueVfx(url);
+    }
+    for (const url of getAllExtraAtlasFxUrls()) {
+      queueVfx(url);
+    }
+
+    // 2. Hero idle 8-dir frames so every playable hero displays immediately
+    for (const dir of DIRS_8) {
+      for (let i = 0; i < ZORO_CLIP_COUNTS.idle; i++) {
+        queuePixel(`/heroes/zoro/sprites/idle/${dir}/frame_${String(i).padStart(3, '0')}.png`);
+      }
+      for (const heroId of Object.keys(TANK_SPRITE_CONFIG) as TankSpriteHeroId[]) {
+        const cfg = TANK_SPRITE_CONFIG[heroId];
+        for (let i = 0; i < cfg.clips.idle.frameCount; i++) {
+          queuePixel(getTankSpriteFrameUrl(heroId, 'idle', dir, i));
+        }
+      }
+    }
+
+    // 3. Key first frames of running/attack so transitions never flash invisible
+    for (const anim of ['running', 'attack'] as const) {
+      for (const dir of DIRS_8) {
+        queuePixel(`/heroes/zoro/sprites/${anim}/${dir}/frame_000.png`);
+        for (const heroId of Object.keys(TANK_SPRITE_CONFIG) as TankSpriteHeroId[]) {
+          queuePixel(getTankSpriteFrameUrl(heroId, anim, dir, 0));
+        }
+      }
+    }
+
+    // 4. Remaining Zoro running & attack frames
+    for (const anim of ['running', 'attack'] as const) {
+      const count = ZORO_CLIP_COUNTS[anim];
+      for (const dir of DIRS_8) {
+        for (let i = 1; i < count; i++) {
+          queuePixel(`/heroes/zoro/sprites/${anim}/${dir}/frame_${String(i).padStart(3, '0')}.png`);
+        }
+      }
+    }
+
+    // 5. Remaining Tank sprite frames (Chopper, Apocalypse, Panda, Thor)
+    for (const url of getAllTankSpriteUrls()) {
+      queuePixel(url);
+    }
+
+    const total = tasks.length;
+    if (total === 0) {
+      onProgress?.(1, 1);
+      this.preloadAllPromise = Promise.resolve();
+      return this.preloadAllPromise;
+    }
+
+    const CONCURRENCY = 8;
+    let cursor = 0;
+    let completed = 0;
+    const worker = async () => {
+      while (!this.disposed && cursor < tasks.length) {
+        const idx = cursor++;
+        await tasks[idx]();
+        completed++;
+        if (completed === total || completed % 8 === 0) {
+          onProgress?.(completed, total);
+        }
+      }
+    };
+    const workers = Math.min(CONCURRENCY, tasks.length);
+    this.preloadAllPromise = Promise.all(Array.from({ length: workers }, () => worker())).then(
+      () => undefined
+    );
+    return this.preloadAllPromise;
+  }
+
+  private preloadSinglePixel(url: string): Promise<void> {
+    if (this.disposed || this.cache.has(url)) return Promise.resolve();
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        if (timer !== null) clearTimeout(timer);
+        resolve();
+      };
+      const timer =
+        typeof setTimeout === 'function'
+          ? setTimeout(() => {
+              done();
+            }, 12000)
+          : null;
+      const tex = this.loader.load(
+        url,
+        (loaded) => {
+          if (this.disposed) {
+            loaded.dispose();
+            done();
+            return;
+          }
+          loaded.colorSpace = THREE.SRGBColorSpace;
+          loaded.magFilter = THREE.NearestFilter;
+          loaded.minFilter = THREE.NearestFilter;
+          loaded.generateMipmaps = false;
+          loaded.needsUpdate = true;
+          done();
+        },
+        undefined,
+        () => done()
+      );
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+      this.cache.set(url, tex);
+    });
+  }
+
+  private downscaleOversizedVfxTexture(tex: THREE.Texture, url: string): void {
+    if (typeof document === 'undefined') return;
+    // Doraemon clean-beam sheets undergo exact pixel-space capsule masking once on load.
+    if (url.includes('lanpangzi021') || url.includes('lanpangzi022')) return;
+    const img = tex.image as HTMLImageElement | undefined;
+    if (!img) return;
+    const origW = img.naturalWidth || img.width || 0;
+    const origH = img.naturalHeight || img.height || 0;
+    if (origW <= 0 || origH <= 0) return;
+
+    const maxDim = detectMobileDevice() ? MOBILE_MAX_VFX_ATLAS_DIM : DESKTOP_MAX_VFX_ATLAS_DIM;
+    const largest = Math.max(origW, origH);
+    if (largest <= maxDim) return;
+
+    const scale = maxDim / largest;
+    const dstW = Math.max(1, Math.round(origW * scale));
+    const dstH = Math.max(1, Math.round(origH * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = dstW;
+    canvas.height = dstH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'medium';
+    ctx.drawImage(img, 0, 0, dstW, dstH);
+
+    tex.userData.origWidth = origW;
+    tex.userData.origHeight = origH;
+    tex.image = canvas;
+  }
+
+  private preloadSingleVfx(url: string): Promise<void> {
+    if (this.disposed || this.vfxCache.has(url)) return Promise.resolve();
+    const filter = url.includes('/vfx/slash/') ? THREE.NearestFilter : THREE.LinearFilter;
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        if (timer !== null) clearTimeout(timer);
+        resolve();
+      };
+      const timer =
+        typeof setTimeout === 'function'
+          ? setTimeout(() => {
+              done();
+            }, 12000)
+          : null;
+      const tex = this.loader.load(
+        url,
+        (loaded) => {
+          if (this.disposed) {
+            loaded.dispose();
+            done();
+            return;
+          }
+          loaded.colorSpace = THREE.SRGBColorSpace;
+          loaded.magFilter = filter;
+          loaded.minFilter = filter;
+          loaded.wrapS = THREE.ClampToEdgeWrapping;
+          loaded.wrapT = THREE.ClampToEdgeWrapping;
+          loaded.generateMipmaps = false;
+          this.downscaleOversizedVfxTexture(loaded, url);
+          loaded.needsUpdate = true;
+          done();
+        },
+        undefined,
+        () => done()
+      );
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.magFilter = filter;
+      tex.minFilter = filter;
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.generateMipmaps = false;
+      this.vfxCache.set(url, tex);
+    });
+  }
+
+  private loadPixelSpriteTexture(url: string): THREE.Texture {
+    const existing = this.cache.get(url);
+    if (existing) return existing;
+
+    const tex = this.loader.load(url, (loaded) => {
+      if (this.disposed) {
+        loaded.dispose();
+        return;
+      }
+      loaded.colorSpace = THREE.SRGBColorSpace;
+      loaded.magFilter = THREE.NearestFilter;
+      loaded.minFilter = THREE.NearestFilter;
+      loaded.generateMipmaps = false;
+      loaded.needsUpdate = true;
+    });
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    this.cache.set(url, tex);
+    return tex;
+  }
+
+  private loadVfxTexture(url: string): THREE.Texture {
+    const existing = this.vfxCache.get(url);
+    if (existing) return existing;
+    const filter = url.includes('/vfx/slash/') ? THREE.NearestFilter : THREE.LinearFilter;
+
+    const tex = this.loader.load(url, (loaded) => {
+      if (this.disposed) {
+        loaded.dispose();
+        return;
+      }
+      loaded.colorSpace = THREE.SRGBColorSpace;
+      loaded.magFilter = filter;
+      loaded.minFilter = filter;
+      loaded.wrapS = THREE.ClampToEdgeWrapping;
+      loaded.wrapT = THREE.ClampToEdgeWrapping;
+      loaded.generateMipmaps = false;
+      this.downscaleOversizedVfxTexture(loaded, url);
+      loaded.needsUpdate = true;
+    });
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = filter;
+    tex.minFilter = filter;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.generateMipmaps = false;
+    this.vfxCache.set(url, tex);
+    return tex;
+  }
+
+  public getVfxAtlasTexture(url: string): THREE.Texture | null {
+    const tex = this.loadVfxTexture(url);
+    if (isTextureImageReady(tex)) {
+      return tex;
+    }
+    return null;
+  }
+
+  /**
+   * Doraemon beam sprite sheets (`si_lanpangzi021_beam`, `si_lanpangzi022_beam`) contain
+   * a baked SWF bounding-rectangle stroke and outer rectangular glow around each frame.
+   * Mask each beam frame once into a clean capsule covering the two end orbs + central arc.
+   */
+  public getDoraemonCleanBeamTexture(
+    atlasUrl: string,
+    frames: readonly { sx: number; sy: number; w: number; h: number; empty?: boolean }[]
+  ): THREE.Texture | null {
+    const cacheKey = `cleanBeam:${atlasUrl}`;
+    const cached = this.proceduralTextures.get(cacheKey);
+    if (cached) return cached;
+
+    const baseTex = this.getVfxAtlasTexture(atlasUrl);
+    if (!baseTex) return null;
+    const img = baseTex.image as HTMLImageElement;
+    const imgW = img.naturalWidth;
+    const imgH = img.naturalHeight;
+    if (imgW <= 0 || imgH <= 0) return null;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = imgW;
+    canvas.height = imgH;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    ctx.clearRect(0, 0, imgW, imgH);
+    ctx.drawImage(img, 0, 0);
+
+    const smoothstep = (edge0: number, edge1: number, x: number): number => {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    };
+
+    for (let fi = 0; fi < frames.length; fi++) {
+      const f = frames[fi];
+      if (!f || f.empty || f.w <= 0 || f.h <= 0) continue;
+      const sx = Math.max(0, Math.floor(f.sx));
+      const sy = Math.max(0, Math.floor(f.sy));
+      const fw = Math.min(imgW - sx, Math.floor(f.w));
+      const fh = Math.min(imgH - sy, Math.floor(f.h));
+      if (fw <= 40 || fh <= 40) continue;
+
+      const imgData = ctx.getImageData(sx, sy, fw, fh);
+      const data = imgData.data;
+      const cy = (fh - 1) * 0.5;
+      const cxL = fw < 260 ? 27 : 33;
+      const cxR = fw - 1 - cxL;
+
+      for (let py = 0; py < fh; py++) {
+        const dy = Math.abs(py - cy);
+        const stripZero = py <= 18 || py >= fh - 19;
+        for (let px = 0; px < fw; px++) {
+          const idx = (py * fw + px) * 4;
+          if (stripZero) {
+            data[idx] = 0;
+            data[idx + 1] = 0;
+            data[idx + 2] = 0;
+            data[idx + 3] = 0;
+            continue;
+          }
+
+          const dL = Math.hypot(px - cxL, py - cy);
+          const dR = Math.hypot(px - cxR, py - cy);
+          const mL = 1 - smoothstep(16.0, 19.5, dL);
+          const mR = 1 - smoothstep(16.0, 19.5, dR);
+          const mBeam = px >= cxL && px <= cxR ? 1 - smoothstep(19.0, 25.5, dy) : 0;
+          const mask = Math.max(mL, mR, mBeam);
+
+          if (mask <= 0.004) {
+            data[idx] = 0;
+            data[idx + 1] = 0;
+            data[idx + 2] = 0;
+            data[idx + 3] = 0;
+          } else if (mask < 0.996) {
+            data[idx + 3] = Math.round(data[idx + 3] * mask);
+          }
+        }
+      }
+      ctx.putImageData(imgData, sx, sy);
+    }
+
+    globalPerfMetrics.recordCanvasTextureCreated(1);
+    const cleanTex = new THREE.CanvasTexture(canvas);
+    cleanTex.colorSpace = THREE.SRGBColorSpace;
+    cleanTex.magFilter = THREE.LinearFilter;
+    cleanTex.minFilter = THREE.LinearFilter;
+    cleanTex.wrapS = THREE.ClampToEdgeWrapping;
+    cleanTex.wrapT = THREE.ClampToEdgeWrapping;
+    cleanTex.generateMipmaps = false;
+    cleanTex.needsUpdate = true;
+    this.proceduralTextures.set(cacheKey, cleanTex);
+    return cleanTex;
+  }
+
+  public warmupFloatingTextCache(count = MAX_FLOAT_TEXT_CACHE): void {
+    if (this.disposed || typeof document === 'undefined') return;
+    const target = Math.max(1, Math.min(MAX_FLOAT_TEXT_CACHE, Math.floor(count)));
+    while (this.floatingTextCache.size + this.floatingTextFreePool.length < target) {
+      const canvas = document.createElement('canvas');
+      canvas.width = FLOAT_TEXT_CANVAS_W;
+      canvas.height = FLOAT_TEXT_CANVAS_H;
+      globalPerfMetrics.recordCanvasTextureCreated(1);
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.magFilter = THREE.LinearFilter;
+      texture.minFilter = THREE.LinearFilter;
+      texture.generateMipmaps = false;
+      this.floatingTextFreePool.push({
+        texture,
+        aspect: FLOAT_TEXT_CANVAS_W / FLOAT_TEXT_CANVAS_H,
+      });
+    }
+  }
+
+  public warmupHeroProceduralTextures(heroIds: readonly HeroId[]): void {
+    if (this.disposed || typeof document === 'undefined') return;
+    const enemyKinds: EnemyKind[] = ['dummy', 'slime', 'skeleton', 'acolyte'];
+    const enemyAnims: Array<'idle' | 'running' | 'attack'> = ['idle', 'running', 'attack'];
+    for (const kind of enemyKinds) {
+      for (const anim of enemyAnims) {
+        this.getEnemyTexture(kind, anim, 0);
+        this.getEnemyTexture(kind, anim, 1);
+      }
+    }
+    this.getChestTexture('heal', false);
+    this.getChestTexture('heal', true);
+    this.getChestTexture('sword', false);
+    this.getChestTexture('sword', true);
+
+    const heroSet = new Set(heroIds);
+    if (heroSet.has('luffy')) {
+      const anims: SpriteAnimKey[] = ['idle', 'running', 'attack'];
+      for (const anim of anims) {
+        for (const phase of [0, 1]) {
+          this.getLuffyGear5Texture(anim, phase, false);
+          this.getLuffyGear5Texture(anim, phase, true);
+        }
+      }
+    }
+  }
+
+  public getFloatingTextTexture(text: string, color: string): FloatingTextTextureEntry {
+    const key = `${color}|${text}`;
+    const existing = this.floatingTextCache.get(key);
+    if (existing) {
+      // Refresh LRU order
+      this.floatingTextCache.delete(key);
+      this.floatingTextCache.set(key, existing);
+      return existing;
+    }
+
+    const font = `800 28px ui-monospace, 'Cascadia Mono', system-ui, sans-serif`;
+
+    let reused = this.floatingTextFreePool.pop();
+    if (!reused && this.floatingTextCache.size >= MAX_FLOAT_TEXT_CACHE) {
+      const oldestKey = this.floatingTextCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        reused = this.floatingTextCache.get(oldestKey);
+        this.floatingTextCache.delete(oldestKey);
+      }
+    }
+
+    let canvas: HTMLCanvasElement;
+    let texture: THREE.CanvasTexture;
+    if (reused) {
+      canvas = reused.texture.image as HTMLCanvasElement;
+      texture = reused.texture;
+    } else {
+      canvas = document.createElement('canvas');
+      canvas.width = FLOAT_TEXT_CANVAS_W;
+      canvas.height = FLOAT_TEXT_CANVAS_H;
+      globalPerfMetrics.recordCanvasTextureCreated(1);
+      texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.magFilter = THREE.LinearFilter;
+      texture.minFilter = THREE.LinearFilter;
+      texture.generateMipmaps = false;
+    }
+
+    const ctx = canvas.getContext('2d')!;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.font = font;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#070b12';
+    ctx.strokeText(text, canvas.width * 0.5, canvas.height * 0.5 + 1);
+    ctx.fillStyle = color || '#ffffff';
+    ctx.fillText(text, canvas.width * 0.5, canvas.height * 0.5 + 1);
+    texture.needsUpdate = true;
+
+    const entry: FloatingTextTextureEntry = {
+      texture,
+      aspect: canvas.width / canvas.height,
+    };
+    this.floatingTextCache.set(key, entry);
+    return entry;
+  }
+
+  private getReadyTexture(url: string, fallbackUrls?: readonly string[]): THREE.Texture {
+    const tex = this.loadPixelSpriteTexture(url);
+    const img = tex.image as HTMLImageElement | undefined;
+    if (img && img.complete && img.naturalWidth > 0) {
+      return tex;
+    }
+    if (fallbackUrls) {
+      for (let i = 0; i < fallbackUrls.length; i++) {
+        const candidate = this.cache.get(fallbackUrls[i]);
+        const cImg = candidate?.image as HTMLImageElement | undefined;
+        if (candidate && cImg && cImg.complete && cImg.naturalWidth > 0) {
+          return candidate;
+        }
+      }
+    }
+    return this.fallbackTex;
+  }
+
+  public getZoroFrameTexture(
+    anim: SpriteAnimKey,
+    dir: Dir8,
+    frameIndex: number
+  ): THREE.Texture {
+    const max = ZORO_CLIP_COUNTS[anim];
+    const safeIdx = Math.max(0, Math.min(max - 1, Math.floor(frameIndex)));
+    const url = `/heroes/zoro/sprites/${anim}/${dir}/frame_${String(safeIdx).padStart(3, '0')}.png`;
+    return this.getReadyTexture(url, [
+      `/heroes/zoro/sprites/${anim}/${dir}/frame_000.png`,
+      `/heroes/zoro/sprites/idle/${dir}/frame_000.png`,
+      '/heroes/zoro/sprites/idle/south/frame_000.png',
+    ]);
+  }
+
+  public getTankFrameTexture(
+    heroId: TankSpriteHeroId,
+    anim: SpriteAnimKey,
+    dir: Dir8,
+    frameIndex: number
+  ): THREE.Texture {
+    const cfg = TANK_SPRITE_CONFIG[heroId];
+    const max = cfg.clips[anim].frameCount;
+    const safeIdx = Math.max(0, Math.min(max - 1, Math.floor(frameIndex)));
+    const url = getTankSpriteFrameUrl(heroId, anim, dir, safeIdx);
+    return this.getReadyTexture(url, [
+      getTankSpriteFrameUrl(heroId, anim, dir, 0),
+      getTankSpriteFrameUrl(heroId, 'idle', dir, 0),
+      getTankSpriteFrameUrl(heroId, 'idle', 'south', 0),
+    ]);
+  }
+
+  public getHeroSpriteClipInfo(
+    heroId: HeroId,
+    anim: SpriteAnimKey
+  ): { frameCount: number; anchorY: number; heightMeters: number } {
+    const scaleSpec = HERO_SPRITE_SCALE_CONFIG[heroId] ?? HERO_SPRITE_SCALE_CONFIG.zoro;
+    let frameCount: number;
+    if (isTankSpriteHero(heroId)) {
+      frameCount = TANK_SPRITE_CONFIG[heroId].clips[anim].frameCount;
+    } else {
+      frameCount = ZORO_CLIP_COUNTS[anim];
+    }
+    return {
+      frameCount,
+      anchorY: scaleSpec.anchorY,
+      heightMeters: scaleSpec.heightMeters,
+    };
+  }
+
+  public getDoraemonFrameTexture(
+    anim: SpriteAnimKey,
+    dir: Dir8,
+    frameIndex: number
+  ): THREE.Texture {
+    const bodyUrl = '/heroes/doraemon/vfx/lanpangzi03_body.png';
+    const cannonUrl = '/heroes/doraemon/vfx/lanpangzi03_cannon.png';
+    const bodyTex = this.loadVfxTexture(bodyUrl);
+    const cannonTex = this.loadVfxTexture(cannonUrl);
+    const bodyImg = bodyTex.image as HTMLImageElement | undefined;
+    const cannonImg = cannonTex.image as HTMLImageElement | undefined;
+
+    if (
+      !bodyImg ||
+      !bodyImg.complete ||
+      bodyImg.naturalWidth <= 0 ||
+      !cannonImg ||
+      !cannonImg.complete ||
+      cannonImg.naturalWidth <= 0
+    ) {
+      return this.getProceduralHeroTexture('doraemon', '593', anim, frameIndex);
+    }
+
+    const cannonFrame = ((Math.floor(frameIndex) % 8) + 8) % 8;
+    const key = `hero:doraemon:img:${dir}:${cannonFrame}`;
+    const existing = this.proceduralTextures.get(key);
+    if (existing) return existing;
+
+    const dirToRow: Record<Dir8, number> = {
+      north: 0,
+      'north-east': 1,
+      east: 2,
+      'south-east': 3,
+      south: 4,
+      'south-west': 5,
+      west: 6,
+      'north-west': 7,
+    };
+    const dirToScreenAngle: Record<Dir8, number> = {
+      east: 0,
+      'south-east': Math.PI / 4,
+      south: Math.PI / 2,
+      'south-west': (3 * Math.PI) / 4,
+      west: Math.PI,
+      'north-west': (-3 * Math.PI) / 4,
+      north: -Math.PI / 2,
+      'north-east': -Math.PI / 4,
+    };
+
+    const size = 200;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    ctx.clearRect(0, 0, size, size);
+
+    const row = dirToRow[dir];
+    ctx.drawImage(bodyImg, 0, row * size, size, size, 0, 0, size, size);
+
+    ctx.save();
+    ctx.translate(100, 100);
+    ctx.rotate(dirToScreenAngle[dir] + Math.PI / 2);
+    ctx.drawImage(cannonImg, cannonFrame * size, 0, size, size, -100, -100, size, size);
+    ctx.restore();
+
+    globalPerfMetrics.recordCanvasTextureCreated(1);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    this.proceduralTextures.set(key, tex);
+    return tex;
+  }
+
+  public getShadowbladeFrameTexture(
+    anim: SpriteAnimKey,
+    dir: Dir8,
+    frameIndex: number
+  ): THREE.Texture {
+    const bodyUrl = SHADOWBLADE_BODY_FRAMES[0].assetUrl;
+    const cannonUrl = SHADOWBLADE_CANNON_FRAMES[0].assetUrl;
+    const bodyTex = this.loadVfxTexture(bodyUrl);
+    const cannonTex = this.loadVfxTexture(cannonUrl);
+    const shadowTex = this.loadVfxTexture(SHADOWBLADE_SHADOW_URL);
+    const bodyImg = bodyTex.image as HTMLImageElement | undefined;
+    const cannonImg = cannonTex.image as HTMLImageElement | undefined;
+    const shadowImg = shadowTex.image as HTMLImageElement | undefined;
+
+    if (
+      !bodyImg ||
+      !bodyImg.complete ||
+      bodyImg.naturalWidth <= 0 ||
+      !cannonImg ||
+      !cannonImg.complete ||
+      cannonImg.naturalWidth <= 0
+    ) {
+      return this.fallbackTex;
+    }
+
+    const total = SHADOWBLADE_BODY_FRAMES.length;
+    const idx = ((Math.floor(frameIndex) % total) + total) % total;
+    const key = `hero:shadowblade:atlas:${dir}:${anim}:${idx}`;
+    const existing = this.proceduralTextures.get(key);
+    if (existing) return existing;
+
+    const dirToScreenAngle: Record<Dir8, number> = {
+      east: 0,
+      'south-east': Math.PI / 4,
+      south: Math.PI / 2,
+      'south-west': (3 * Math.PI) / 4,
+      west: Math.PI,
+      'north-west': (-3 * Math.PI) / 4,
+      north: -Math.PI / 2,
+      'north-east': -Math.PI / 4,
+    };
+
+    const size = 200;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    ctx.clearRect(0, 0, size, size);
+
+    const bf = SHADOWBLADE_BODY_FRAMES[idx];
+    const cf = SHADOWBLADE_CANNON_FRAMES[idx % SHADOWBLADE_CANNON_FRAMES.length];
+    const rot = dirToScreenAngle[dir] + Math.PI / 2;
+    const scale = anim === 'attack' ? 1.38 : 1.3;
+
+    if (shadowImg && shadowImg.complete && shadowImg.naturalWidth > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.42;
+      ctx.translate(100, 112);
+      ctx.rotate(rot);
+      ctx.drawImage(
+        shadowImg,
+        1,
+        1,
+        90,
+        122,
+        (-90 * scale) / 2,
+        (-122 * scale) / 2,
+        90 * scale,
+        122 * scale
+      );
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(100, 100);
+    ctx.rotate(rot);
+    ctx.drawImage(
+      bodyImg,
+      bf.sx,
+      bf.sy,
+      bf.w,
+      bf.h,
+      (-bf.w * scale) / 2,
+      (-bf.h * scale) / 2,
+      bf.w * scale,
+      bf.h * scale
+    );
+    const cScale = scale * 1.15;
+    ctx.drawImage(
+      cannonImg,
+      cf.sx,
+      cf.sy,
+      cf.w,
+      cf.h,
+      (-cf.w * cScale) / 2,
+      (-cf.h * cScale) / 2,
+      cf.w * cScale,
+      cf.h * cScale
+    );
+    ctx.restore();
+
+    globalPerfMetrics.recordCanvasTextureCreated(1);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    this.proceduralTextures.set(key, tex);
+    return tex;
+  }
+
+  public getHeroTexture(
+    heroId: HeroId,
+    zoroSkin: ZoroSkinId,
+    anim: SpriteAnimKey,
+    dir: Dir8,
+    frameIndex: number
+  ): THREE.Texture {
+    if (heroId === 'zoro') {
+      return this.getZoroFrameTexture(anim, dir, frameIndex);
+    }
+    if (isTankSpriteHero(heroId)) {
+      return this.getTankFrameTexture(heroId, anim, dir, frameIndex);
+    }
+    return this.getProceduralHeroTexture(heroId, zoroSkin, anim, frameIndex);
+  }
+
+  public getEnemyTexture(
+    kind: EnemyKind,
+    anim: SpriteAnimKey,
+    frameIndex: number
+  ): THREE.Texture {
+    const phase = frameIndex % 2;
+    const key = `enemy:${kind}:${anim}:${phase}`;
+    const existing = this.proceduralTextures.get(key);
+    if (existing) return existing;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+
+    const bobY = anim === 'running' ? (phase === 0 ? -2 : 1) : anim === 'attack' ? -3 : 0;
+
+    if (kind === 'slime') {
+      const squish = anim === 'attack' ? 1.15 : phase === 1 ? 0.94 : 1.03;
+      ctx.save();
+      ctx.translate(32, 50 + bobY);
+      ctx.scale(squish, 2 - squish);
+      ctx.fillStyle = '#4be366';
+      ctx.strokeStyle = '#1d5e2f';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, -10, 18, Math.PI, 0);
+      ctx.quadraticCurveTo(20, 4, 0, 4);
+      ctx.quadraticCurveTo(-20, 4, -18, -10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#dcff88';
+      ctx.beginPath();
+      ctx.arc(-4, -12, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#0c1c12';
+      ctx.fillRect(-7, -14, 4, 5);
+      ctx.fillRect(3, -14, 4, 5);
+      ctx.restore();
+    } else if (kind === 'skeleton') {
+      ctx.save();
+      ctx.translate(32, 52 + bobY);
+      // Legs
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(-7 + (phase === 0 ? -2 : 2), -10, 4, 10);
+      ctx.fillRect(3 + (phase === 0 ? 2 : -2), -10, 4, 10);
+      // Ribcage
+      ctx.fillStyle = '#e2e8f0';
+      ctx.strokeStyle = '#18202c';
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(-10, -28, 20, 18);
+      ctx.strokeRect(-10, -28, 20, 18);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(-6, -22, 12, 2);
+      ctx.fillRect(-6, -17, 12, 2);
+      // Skull
+      ctx.fillStyle = '#f1f5f9';
+      ctx.beginPath();
+      ctx.arc(0, -36, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = anim === 'attack' ? '#ff3b5c' : '#ff6b81';
+      ctx.fillRect(-5, -39, 3.5, 3.5);
+      ctx.fillRect(1.5, -39, 3.5, 3.5);
+      // Blade
+      ctx.fillStyle = '#9fb0c4';
+      ctx.fillRect(10, anim === 'attack' ? -30 : -24, 16, 4);
+      ctx.restore();
+    } else if (kind === 'dummy') {
+      ctx.save();
+      ctx.translate(32, 54);
+      ctx.fillStyle = '#4a2e1b';
+      ctx.strokeStyle = '#1f120a';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-15, -6, 30, 6);
+      ctx.strokeRect(-15, -6, 30, 6);
+      ctx.fillStyle = '#6f4528';
+      ctx.fillRect(-4, -38, 8, 34);
+      ctx.strokeRect(-4, -38, 8, 34);
+      ctx.fillStyle = '#7c4d2d';
+      ctx.fillRect(-20, -30, 40, 6);
+      ctx.strokeRect(-20, -30, 40, 6);
+      ctx.fillStyle = '#d9b56c';
+      ctx.fillRect(-22, -31, 4, 8);
+      ctx.fillRect(18, -31, 4, 8);
+      ctx.fillStyle = '#c49a52';
+      ctx.fillRect(-13, -31, 2, 8);
+      ctx.fillRect(11, -31, 2, 8);
+      ctx.fillStyle = '#e2be76';
+      ctx.strokeStyle = '#3b2414';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(-12, -33, 24, 21, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.arc(0, -22, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.arc(0, -22, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.arc(0, -22, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e8c987';
+      ctx.strokeStyle = '#3b2414';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, -42, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-9.5, -45, 19, 3.5);
+      ctx.fillRect(8, -44, 5, 3);
+      ctx.fillRect(10, -41, 4, 5);
+      ctx.strokeStyle = '#29180d';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-5, -40);
+      ctx.lineTo(-2, -37);
+      ctx.moveTo(-2, -40);
+      ctx.lineTo(-5, -37);
+      ctx.moveTo(2, -40);
+      ctx.lineTo(5, -37);
+      ctx.moveTo(5, -40);
+      ctx.lineTo(2, -37);
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      // Acolyte cultist
+      ctx.save();
+      ctx.translate(32, 52 + bobY);
+      ctx.fillStyle = '#4c2668';
+      ctx.strokeStyle = '#160c20';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -44);
+      ctx.lineTo(15, 0);
+      ctx.lineTo(-15, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Hood
+      ctx.fillStyle = '#2a163b';
+      ctx.beginPath();
+      ctx.arc(0, -34, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ff4769';
+      ctx.fillRect(-4, -36, 3, 3);
+      ctx.fillRect(1, -36, 3, 3);
+      // Floating orb
+      ctx.fillStyle = anim === 'attack' ? '#ff4769' : '#c084fc';
+      ctx.beginPath();
+      ctx.arc(14, -24, anim === 'attack' ? 6 : 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    globalPerfMetrics.recordCanvasTextureCreated(1);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    this.proceduralTextures.set(key, tex);
+    return tex;
+  }
+
+  public getChestTexture(reward: 'heal' | 'sword', opened: boolean): THREE.Texture {
+    const key = `chest:${reward}:${opened ? 'open' : 'closed'}`;
+    const existing = this.proceduralTextures.get(key);
+    if (existing) return existing;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+
+    ctx.translate(32, 52);
+    // Base box
+    ctx.fillStyle = '#684326';
+    ctx.fillRect(-18, -20, 36, 20);
+    ctx.strokeStyle = '#1b110a';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(-18, -20, 36, 20);
+    // Trim
+    ctx.fillStyle = reward === 'sword' ? '#3bf0e4' : '#f4b942';
+    ctx.fillRect(-18, -12, 36, 4);
+    ctx.fillRect(-4, -15, 8, 9);
+
+    if (opened) {
+      ctx.fillStyle = '#332013';
+      ctx.fillRect(-18, -32, 36, 12);
+      ctx.strokeRect(-18, -32, 36, 12);
+      ctx.fillStyle = reward === 'sword' ? 'rgba(59, 240, 228, 0.7)' : 'rgba(255, 232, 130, 0.7)';
+      ctx.fillRect(-12, -22, 24, 5);
+    } else {
+      ctx.fillStyle = '#835731';
+      ctx.fillRect(-19, -28, 38, 10);
+      ctx.strokeRect(-19, -28, 38, 10);
+    }
+
+    globalPerfMetrics.recordCanvasTextureCreated(1);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    this.proceduralTextures.set(key, tex);
+    return tex;
+  }
+
+  private getProceduralHeroTexture(
+    heroId: HeroId,
+    _zoroSkin: ZoroSkinId,
+    anim: SpriteAnimKey,
+    frameIndex: number
+  ): THREE.Texture {
+    const phase = frameIndex % 2;
+    const key = `hero:${heroId}:${anim}:${phase}`;
+    const existing = this.proceduralTextures.get(key);
+    if (existing) return existing;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 68;
+    canvas.height = 68;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+
+    const bob = anim === 'running' ? (phase === 0 ? -2 : 1) : 0;
+    const primary =
+      heroId === 'doraemon'
+        ? '#0284c7'
+        : heroId === 'naruto'
+          ? '#ea580c'
+          : heroId === 'kakashi'
+            ? '#1e3a5f'
+            : heroId === 'luffy'
+              ? '#dc2626'
+              : heroId === 'sasuke'
+                ? '#e2e8f0'
+                : heroId === 'thor'
+                  ? '#3b82f6'
+                  : heroId === 'panda'
+                    ? '#f8fafc'
+                    : '#e04562';
+    const trim =
+      heroId === 'doraemon'
+        ? '#facc15'
+        : heroId === 'naruto'
+          ? '#facc15'
+          : heroId === 'kakashi'
+            ? '#38bdf8'
+            : heroId === 'luffy'
+              ? '#facc15'
+              : heroId === 'sasuke'
+                ? '#9333ea'
+                : heroId === 'thor'
+                  ? '#93c5fd'
+                  : heroId === 'panda'
+                    ? '#1e293b'
+                    : '#3bf0e4';
+
+    ctx.translate(34, 57 + bob);
+    // Legs
+    ctx.fillStyle = heroId === 'luffy' ? '#1d4ed8' : heroId === 'sasuke' ? '#1e1b4b' : '#1e293b';
+    ctx.fillRect(-7 + (anim === 'running' && phase === 0 ? -2 : 0), -10, 5, 10);
+    ctx.fillRect(2 + (anim === 'running' && phase === 1 ? 2 : 0), -10, 5, 10);
+    // Torso
+    ctx.fillStyle = primary;
+    ctx.strokeStyle = '#0e1620';
+    ctx.lineWidth = 2.5;
+    ctx.fillRect(-11, -30, 22, 22);
+    ctx.strokeRect(-11, -30, 22, 22);
+    if (heroId === 'naruto') {
+      ctx.fillStyle = '#18181b';
+      ctx.fillRect(-11, -30, 22, 8);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-1.5, -28, 3, 19);
+    } else if (heroId === 'kakashi') {
+      // Jonin green tactical vest + Uzumaki red swirl pocket
+      ctx.fillStyle = '#2d4a3e';
+      ctx.fillRect(-10, -29, 20, 18);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(-10, -29, 20, 4);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-8, -22, 3, 3);
+    } else if (heroId === 'luffy') {
+      // Open red vest revealing chest + X-scar + yellow sash
+      ctx.fillStyle = '#f1d2b6';
+      ctx.fillRect(-5, -29, 10, 17);
+      ctx.strokeStyle = '#991b1b';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-3.5, -25);
+      ctx.lineTo(3.5, -18);
+      ctx.moveTo(3.5, -25);
+      ctx.lineTo(-3.5, -18);
+      ctx.stroke();
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-11, -13, 22, 4);
+      ctx.strokeStyle = '#0e1620';
+      ctx.lineWidth = 2.5;
+    } else if (heroId === 'sasuke') {
+      // Purple shimenawa rope belt + navy skirt apron
+      ctx.fillStyle = '#312e81';
+      ctx.fillRect(-11, -15, 22, 7);
+      ctx.fillStyle = '#9333ea';
+      ctx.fillRect(-12, -18, 24, 5);
+    }
+    // Head
+    ctx.fillStyle = heroId === 'panda' ? '#ffffff' : '#f1d2b6';
+    ctx.beginPath();
+    ctx.arc(0, -37, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Accent/weapon
+    ctx.fillStyle = trim;
+    if (heroId === 'kakashi') {
+      // Ninja mask covering lower face + spiky silver hair + tilted Konoha headband
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-9, -37, 18, 9);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath();
+      ctx.moveTo(-10, -40);
+      ctx.lineTo(-13, -50);
+      ctx.lineTo(-6, -46);
+      ctx.lineTo(-2, -55);
+      ctx.lineTo(4, -47);
+      ctx.lineTo(13, -51);
+      ctx.lineTo(10, -40);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Tilted headband + crimson Sharingan peek
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.moveTo(-10, -44);
+      ctx.lineTo(10, -41);
+      ctx.lineTo(10, -37);
+      ctx.lineTo(-10, -40);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(-3, -43, 8, 3.5);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-6, -39, 3, 2.5);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(3, -39, 3, 2.5);
+      if (anim === 'attack') {
+        // Glowing Raikiri hand
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(16, -27, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.arc(16, -27, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(11, -24, 11, 3.5);
+      }
+    } else if (heroId === 'naruto') {
+      // Spiky yellow hair + Konoha headband + whiskers + kunai/Rasengan orb
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.moveTo(-10, -40);
+      ctx.lineTo(-12, -49);
+      ctx.lineTo(-5, -45);
+      ctx.lineTo(0, -53);
+      ctx.lineTo(5, -45);
+      ctx.lineTo(12, -49);
+      ctx.lineTo(10, -40);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-10, -43, 20, 4);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(-5, -43, 10, 4);
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(-5, -38, 2.5, 2.5);
+      ctx.fillRect(2.5, -38, 2.5, 2.5);
+      if (anim === 'attack') {
+        ctx.fillStyle = '#fb923c';
+        ctx.beginPath();
+        ctx.arc(16, -27, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(16, -27, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(11, -24, 11, 3.5);
+      }
+    } else if (heroId === 'doraemon') {
+      // Blue robot cat head/belly fallback + red collar + golden bell + Take-copter
+      ctx.fillStyle = '#0ea5e9';
+      ctx.beginPath();
+      ctx.arc(0, -35, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(0, -33, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-9, -23, 18, 3.5);
+      ctx.beginPath();
+      ctx.arc(0, -36, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(0, -21, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-10, -50, 20, 2.5);
+      ctx.fillRect(-1.5, -49, 3, 4);
+    } else if (heroId === 'luffy') {
+      // Black hair + Straw Hat with crimson band + rubber punch fist
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(0, -40, 10, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(-5, -38, 2.5, 2.5);
+      ctx.fillRect(2.5, -38, 2.5, 2.5);
+      // Straw hat brim & crown
+      ctx.fillStyle = '#facc15';
+      ctx.strokeStyle = '#0e1620';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, -44, 17, 4.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, -45, 9.5, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(-9, -47.5, 18, 3);
+      // Rubber arm & fist
+      ctx.fillStyle = '#f1d2b6';
+      ctx.fillRect(10, -25, anim === 'attack' ? 14 : 6, 4);
+      ctx.beginPath();
+      ctx.arc(anim === 'attack' ? 24 : 16, -23, anim === 'attack' ? 5.5 : 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (heroId === 'sasuke') {
+      // Spiky dark-navy Uchiha hair + crimson Sharingan eyes + Kusanagi sword
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#020617';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-11, -39);
+      ctx.lineTo(-15, -49);
+      ctx.lineTo(-7, -45);
+      ctx.lineTo(-4, -55);
+      ctx.lineTo(1, -47);
+      ctx.lineTo(7, -54);
+      ctx.lineTo(10, -45);
+      ctx.lineTo(15, -48);
+      ctx.lineTo(11, -39);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-5, -38, 2.8, 2.5);
+      ctx.fillRect(2.2, -38, 2.8, 2.5);
+      // Kusanagi sword + Chidori glow when attacking
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(11, -24, 15, 3.5);
+      if (anim === 'attack') {
+        ctx.fillStyle = '#a855f7';
+        ctx.beginPath();
+        ctx.arc(20, -22, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(20, -22, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (heroId === 'thor') {
+      ctx.fillRect(10, anim === 'attack' ? -36 : -26, 10, 12);
+    } else if (heroId === 'panda') {
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(-7, -45, 4, 0, Math.PI * 2);
+      ctx.arc(7, -45, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(10, -28, 6, 18);
+    } else {
+      ctx.fillRect(10, anim === 'attack' ? -34 : -26, 16, 4);
+    }
+
+    globalPerfMetrics.recordCanvasTextureCreated(1);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    this.proceduralTextures.set(key, tex);
+    return tex;
+  }
+
+  private createFallbackTexture(): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = 68;
+    canvas.height = 68;
+    const ctx = canvas.getContext('2d')!;
+    ctx.clearRect(0, 0, 68, 68);
+    ctx.fillStyle = 'rgba(59, 240, 228, 0.25)';
+    ctx.beginPath();
+    ctx.ellipse(34, 42, 12, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    globalPerfMetrics.recordCanvasTextureCreated(1);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    return tex;
+  }
+
+  private createContactShadowTexture(): THREE.CanvasTexture {
+    const size = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+    grad.addColorStop(0, 'rgba(3, 6, 10, 0.92)');
+    grad.addColorStop(0.55, 'rgba(3, 6, 10, 0.55)');
+    grad.addColorStop(1, 'rgba(3, 6, 10, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+    globalPerfMetrics.recordCanvasTextureCreated(1);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  private createGlowDiscTexture(): THREE.CanvasTexture {
+    const size = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    grad.addColorStop(0.45, 'rgba(255, 255, 255, 0.65)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+    globalPerfMetrics.recordCanvasTextureCreated(1);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  private createSlashArcTexture(): THREE.CanvasTexture {
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    ctx.clearRect(0, 0, size, size);
+    ctx.translate(64, 64);
+
+    // Outer glow arc spanning -0.45PI to +0.45PI along +X
+    const grad = ctx.createRadialGradient(0, 0, 32, 0, 0, 60);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    grad.addColorStop(0.55, 'rgba(255, 255, 255, 0.45)');
+    grad.addColorStop(0.82, 'rgba(255, 255, 255, 1)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 22;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, 44, -Math.PI * 0.42, Math.PI * 0.42);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 48, -Math.PI * 0.36, Math.PI * 0.36);
+    ctx.stroke();
+
+    globalPerfMetrics.recordCanvasTextureCreated(1);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  public getLuffyGear5Texture(
+    anim: SpriteAnimKey,
+    frameIndex: number,
+    airborne: boolean
+  ): THREE.Texture {
+    const phase = frameIndex % 2;
+    const key = `hero:luffy_gear5:${anim}:${phase}:${airborne ? 'air' : 'ground'}`;
+    const existing = this.proceduralTextures.get(key);
+    if (existing) return existing;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 68;
+    canvas.height = 68;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+
+    const bob = airborne ? (phase === 0 ? -2 : 2) : anim === 'running' ? (phase === 0 ? -2 : 1) : 0;
+    ctx.translate(34, 55 + bob);
+
+    // Radiant white Nika chakra halo behind Gear 5 Luffy
+    const halo = ctx.createRadialGradient(0, -24, 4, 0, -24, 28);
+    halo.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+    halo.addColorStop(0.55, 'rgba(241, 245, 249, 0.46)');
+    halo.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(0, -24, 28, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Floating white Nika cloud hagoromo scarf looping around shoulders
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.6;
+    const cloudPuffs: Array<[number, number, number]> = [
+      [-14, -27, 5.5],
+      [-11, -34, 5],
+      [14, -27, 5.5],
+      [11, -34, 5],
+      [-12, -19, 4.5],
+      [12, -19, 4.5],
+    ];
+    for (const [cx, cy, cr] of cloudPuffs) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Cartoon free-floating white shorts & legs
+    ctx.fillStyle = '#f8fafc';
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2;
+    if (airborne) {
+      ctx.save();
+      ctx.translate(-5, -10);
+      ctx.rotate(-0.45);
+      ctx.fillRect(-3, 0, 5.5, 9);
+      ctx.strokeRect(-3, 0, 5.5, 9);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(4, -10);
+      ctx.rotate(0.58);
+      ctx.fillRect(-2.5, 0, 5.5, 9);
+      ctx.strokeRect(-2.5, 0, 5.5, 9);
+      ctx.restore();
+    } else {
+      ctx.fillRect(-7 + (anim === 'running' && phase === 0 ? -2 : 0), -10, 5, 10);
+      ctx.strokeRect(-7 + (anim === 'running' && phase === 0 ? -2 : 0), -10, 5, 10);
+      ctx.fillRect(2 + (anim === 'running' && phase === 1 ? 2 : 0), -10, 5, 10);
+      ctx.strokeRect(2 + (anim === 'running' && phase === 1 ? 2 : 0), -10, 5, 10);
+    }
+
+    // Torso: white open coat, luminous skin + crimson X scar, white-silver waist sash
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2;
+    ctx.fillRect(-10, -29, 20, 20);
+    ctx.strokeRect(-10, -29, 20, 20);
+
+    ctx.fillStyle = '#fef2f2';
+    ctx.fillRect(-5, -28, 10, 15);
+    ctx.strokeStyle = '#e11d48';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-3.2, -24);
+    ctx.lineTo(3.2, -17);
+    ctx.moveTo(3.2, -24);
+    ctx.lineTo(-3.2, -17);
+    ctx.stroke();
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(-10, -13, 20, 4);
+
+    // Head + pure white glowing skin
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, -37, 9.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Billowing white wavy flame hair spikes
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.moveTo(-9, -40);
+    ctx.lineTo(-14, -48);
+    ctx.lineTo(-8, -46);
+    ctx.lineTo(-5, -55);
+    ctx.lineTo(0, -49);
+    ctx.lineTo(5, -56);
+    ctx.lineTo(9, -46);
+    ctx.lineTo(14, -49);
+    ctx.lineTo(9, -40);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Luminous Nika pink-white eyes + wide joyful grin
+    ctx.fillStyle = '#f43f5e';
+    ctx.fillRect(-5, -39, 3, 2.5);
+    ctx.fillRect(2, -39, 3, 2.5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-4.2, -38.5, 1.5, 1.5);
+    ctx.fillRect(2.8, -38.5, 1.5, 1.5);
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(0, -35, 4.2, 0.15, Math.PI - 0.15);
+    ctx.stroke();
+
+    // Free cartoon arms (white glowing sleeves / hands)
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(-13, airborne ? -31 : -24, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(13, airborne ? -29 : -24, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    globalPerfMetrics.recordCanvasTextureCreated(1);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    this.proceduralTextures.set(key, tex);
+    return tex;
+  }
+
+  public dispose(): void {
+    this.disposed = true;
+    for (const tex of this.cache.values()) tex.dispose();
+    this.cache.clear();
+    for (const tex of this.vfxCache.values()) tex.dispose();
+    this.vfxCache.clear();
+    for (const entry of this.floatingTextCache.values()) entry.texture.dispose();
+    this.floatingTextCache.clear();
+    for (let i = 0; i < this.floatingTextFreePool.length; i++) {
+      this.floatingTextFreePool[i].texture.dispose();
+    }
+    this.floatingTextFreePool.length = 0;
+    for (const tex of this.proceduralTextures.values()) tex.dispose();
+    this.proceduralTextures.clear();
+    this.fallbackTex.dispose();
+    this.contactShadowTex.dispose();
+    this.glowDiscTex.dispose();
+    this.slashArcTex.dispose();
+  }
+}
